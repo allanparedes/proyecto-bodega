@@ -1,0 +1,21 @@
+﻿# configuracion.local.yml : la misma configuración, pero contra SQL Server instalado en tu PC
+# Ejecuta con:  python principal.py --config configuracion.local.yml
+# Sin "puerto": el driver se conecta por memoria compartida (el SQL Server local no tiene TCP activado)
+
+origen:
+  servidor: localhost
+  base_datos: AdventureWorks2025
+  # windows = entra con tu usuario de Windows (no necesita contraseña)
+  autenticacion: windows
+  # El SQL Server local usa un certificado propio: hay que confiar en él
+  confiar_certificado: true
+
+bodega:
+  servidor: localhost
+  # Base vacía de pruebas (el ETL la crea si no existe)
+  base_datos: BodegaLocal
+  autenticacion: windows
+  confiar_certificado: true
+
+esquema: datamart
+forzar_carga: true

@@ -1,0 +1,15 @@
+# Contiene la contraseña de Azure: copia configuracion.ejemplo.yml y complétala
+configuracion.yml
+
+# Entorno virtual y cachés de Python
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# Archivos temporales de Office / LaTeX
+~$*
+*.aux
+*.log
+*.out
+*.synctex.gz

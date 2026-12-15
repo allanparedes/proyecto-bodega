@@ -1,0 +1,11 @@
+# Trabajar tablas (DataFrames)
+pandas
+# Conexión de Python con las bases de datos
+sqlalchemy
+# Conector de SQL Server (necesita "ODBC Driver 18 for SQL Server" instalado en Windows)
+pyodbc
+# Leer configuracion.yml
+pyyaml
+# Módulo de visualización (punto 5)
+streamlit
+plotly

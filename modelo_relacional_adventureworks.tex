@@ -1,0 +1,304 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[spanish,es-noshorthands]{babel}
+\usepackage{lmodern}
+\usepackage[margin=1.8cm]{geometry}
+\usepackage{longtable,booktabs,array}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta}
+\usepackage{hyperref}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcommand{\ab}{\allowbreak}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+
+\title{Modelo relacional AdventureWorks (OLTP)}
+\author{}
+\date{7 de octubre de 2026}
+
+\begin{document}
+\maketitle
+
+%--------------------------------------------------------------------
+\section{Introducción}
+
+AdventureWorks2025 es la base de datos operacional (OLTP) de Adventure Works Cycles, una empresa ficticia que fabrica y vende bicicletas, componentes, ropa y accesorios en Norteamérica, Europa y Australia. Registra las transacciones diarias del negocio: ventas, compras, producción, inventario y personal.
+
+Este documento presenta su modelo relacional, el diagrama de relaciones entre tablas y una descripción de cada área. Los datos se obtuvieron directamente del catálogo del sistema (\texttt{sys.tables}, \texttt{sys.foreign\_keys}, \texttt{sys.dm\_db\_partition\_stats}) sobre una copia restaurada desde el backup oficial \texttt{AdventureWorks2025.bak} en SQL Server 2025.
+
+%--------------------------------------------------------------------
+\section{Visión general}
+
+La base tiene 71 tablas organizadas en 6 esquemas, unidas por 90 claves foráneas. Además incluye 20 vistas, 10 procedimientos almacenados, 11 triggers y 11 funciones.
+
+\begin{center}
+\small
+\begin{tabular}{@{}L{2.8cm}L{1.2cm}L{5.6cm}L{6.4cm}@{}}
+\toprule
+\textbf{Esquema} & \textbf{Tablas} & \textbf{Área de negocio} & \textbf{Tablas centrales} \\
+\midrule
+Person         & 13 & Personas, direcciones y datos de contacto & Person, BusinessEntity, Address \\
+HumanResources &  6 & Empleados, departamentos y turnos & Employee, Department \\
+Production     & 25 & Productos, fabricación e inventario & Product, WorkOrder, BillOfMaterials \\
+Purchasing     &  5 & Proveedores y órdenes de compra & Vendor, PurchaseOrderHeader \\
+Sales          & 19 & Clientes, vendedores y órdenes de venta & Customer, SalesOrderHeader, SalesOrderDetail \\
+dbo            &  3 & Auditoría y versión de la base & DatabaseLog, ErrorLog, AWBuildVersion \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+El diseño está normalizado (3FN en su mayor parte). Usa el patrón supertipo/subtipo en \texttt{Person.BusinessEntity}, encabezado/detalle en ventas y compras, y tablas puente para las relaciones muchos a muchos. Casi todas las tablas tienen las columnas \texttt{rowguid} y \texttt{ModifiedDate} para replicación y auditoría.
+
+%--------------------------------------------------------------------
+\section{Diagrama relacional}
+
+De las 90 claves foráneas, 70 unen tablas del mismo esquema y 20 cruzan de un esquema a otro. Person es el esquema más referenciado: recibe 10 de esas 20.
+
+\begin{figure}[h]
+\centering
+\begin{tikzpicture}[
+  every node/.style={font=\small},
+  esq/.style={draw=gray!70, rounded corners=4pt, line width=0.6pt},
+  hub/.style={draw=blue!70, fill=blue!8, rounded corners=4pt, line width=1.2pt},
+  fk/.style={-{Stealth[length=2.2mm]}, draw=gray!70, line width=0.6pt},
+  lbl/.style={font=\footnotesize, text=gray!80!black},
+  cont/.style={anchor=north west, align=left, inner sep=6pt}
+]
+% Cajas
+\draw[esq] (0,0) rectangle (4,-11.5);
+\node[cont] at (0,0) {\textbf{\large Sales}\\[1pt]{\footnotesize\color{gray}19 tablas}\\[3pt]
+  SalesOrderHeader\\ SalesOrderDetail\\ Customer $\cdot$ Store\\ SalesPerson\\ SalesTerritory\\
+  SpecialOfferProduct\\ CreditCard\\ CurrencyRate\\ {\color{gray}+ 11 tablas más}};
+
+\draw[hub] (5.6,0) rectangle (9.4,-3.2);
+\node[cont] at (5.6,0) {\textbf{\large Person}\\[1pt]{\footnotesize\color{gray}13 tablas}\\[3pt]
+  BusinessEntity\\ Person $\cdot$ Address\\ StateProvince\\ CountryRegion\\ {\color{gray}+ 8 tablas más}};
+
+\draw[esq] (5.6,-4.1) rectangle (9.4,-6.9);
+\node[cont] at (5.6,-4.1) {\textbf{\large HumanResources}\\[1pt]{\footnotesize\color{gray}6 tablas}\\[3pt]
+  Employee\\ Department $\cdot$ Shift\\ EmployeePayHistory\\ {\color{gray}+ 2 tablas más}};
+
+\draw[esq] (5.6,-7.8) rectangle (9.4,-11.5);
+\node[cont] at (5.6,-7.8) {\textbf{\large Production}\\[1pt]{\footnotesize\color{gray}25 tablas}\\[3pt]
+  Product\\ ProductModel\\ ProductSubcategory\\ BillOfMaterials\\ WorkOrder\\ {\color{gray}+ 20 tablas más}};
+
+\draw[esq] (11,0) rectangle (15,-11.5);
+\node[cont] at (11,0) {\textbf{\large Purchasing}\\[1pt]{\footnotesize\color{gray}5 tablas}\\[3pt]
+  Vendor\\ ProductVendor\\ PurchaseOrderHeader\\ PurchaseOrderDetail\\ ShipMethod};
+
+% Claves foráneas entre esquemas (hija -> padre)
+\draw[fk] (4,-1.2) -- node[lbl, above] {8 FK} (5.6,-1.2);
+\draw[fk] (5.6,-2.2) -- node[lbl, above] {1 FK} (4,-2.2);
+\draw[fk] (4,-5.5) -- node[lbl, above] {1 FK} (5.6,-5.5);
+\draw[fk] (4,-9.6) -- node[lbl, above] {2 FK} (5.6,-9.6);
+\draw[fk] (11,-1.6) -- node[lbl, above] {1 FK} (9.4,-1.6);
+\draw[fk] (11,-5.5) -- node[lbl, above] {1 FK} (9.4,-5.5);
+\draw[fk] (11,-9.6) -- node[lbl, above] {3 FK} (9.4,-9.6);
+\draw[fk] (7.5,-4.1) -- node[lbl, right] {1 FK} (7.5,-3.2);
+\draw[fk] (7.5,-7.8) -- node[lbl, right] {1 FK} (7.5,-6.9);
+\draw[fk] (2,-11.5) -- (2,-12.2) -- node[lbl, below] {1 FK: SalesOrderHeader $\rightarrow$ ShipMethod} (13,-12.2) -- (13,-11.5);
+\end{tikzpicture}
+\caption{Relaciones entre esquemas. Cada caja es un esquema; cada flecha, claves foráneas de la tabla hija hacia la padre.}
+\end{figure}
+
+Sales y Purchasing registran transacciones y dependen de los catálogos de los otros tres esquemas. La única dependencia en sentido contrario es \texttt{Person.StateProvince} $\rightarrow$ \texttt{Sales.SalesTerritory}.
+
+El diagrama completo, tabla por tabla con todas sus columnas, se genera en SSMS sobre la copia local de la base: \textbf{Diagramas de base de datos $\rightarrow$ Nuevo diagrama}, se agregan las tablas de cada esquema y se exporta con clic derecho $\rightarrow$ \emph{Copiar diagrama al portapapeles}. Azure SQL Database no admite esta función.
+
+%--------------------------------------------------------------------
+\section{Descripción detallada por esquema}
+
+En cada tabla se indica su clave primaria (PK), las tablas a las que referencia mediante claves foráneas (FK) y el número de filas que trae el backup.
+
+% Encabezado común de las tablas por esquema
+\newcommand{\encabezado}{%
+\toprule
+\textbf{Tabla} & \textbf{Filas} & \textbf{PK} & \textbf{Referencia a (FK)} & \textbf{Descripción} \\
+\midrule}
+\newcolumntype{E}{@{}L{3.3cm}L{1.1cm}L{3.3cm}L{3.5cm}L{4.6cm}@{}}
+
+\subsection{Person: personas y contactos}
+
+Es el núcleo de identidades. \texttt{BusinessEntity} es el supertipo: genera el \texttt{BusinessEntityID} que comparten personas, tiendas y proveedores. Así, una misma estructura de direcciones y contactos sirve para todos.
+
+{\footnotesize
+\begin{longtable}{E}
+\encabezado
+\endhead
+BusinessEntity & 20.777 & BusinessEntityID & --- & Supertipo de personas, tiendas y proveedores \\
+Person & 19.972 & BusinessEntityID & BusinessEntity & Empleados, clientes y contactos de proveedores \\
+Address & 19.614 & AddressID & StateProvince & Direcciones físicas \\
+BusinessEntity\ab Address & 19.614 & BusinessEntityID, AddressID, AddressTypeID & BusinessEntity, Address, AddressType & Puente entidad--dirección (N:M) \\
+AddressType & 6 & AddressTypeID & --- & Facturación, envío, oficina, etc. \\
+BusinessEntity\ab Contact & 909 & BusinessEntityID, PersonID, ContactTypeID & BusinessEntity, Person, ContactType & Personas de contacto de tiendas y proveedores \\
+ContactType & 20 & ContactTypeID & --- & Cargo del contacto (dueño, gerente de compras\ldots) \\
+EmailAddress & 19.972 & BusinessEntityID, EmailAddressID & Person & Correos de cada persona \\
+Password & 19.972 & BusinessEntityID & Person & Hash y salt de contraseñas (relación 1:1) \\
+PersonPhone & 19.972 & BusinessEntityID, PhoneNumber, PhoneNumberTypeID & Person, PhoneNumberType & Teléfonos de cada persona \\
+PhoneNumberType & 3 & PhoneNumberTypeID & --- & Celular, casa, trabajo \\
+StateProvince & 181 & StateProvinceID & CountryRegion, Sales.\ab SalesTerritory & Estados y provincias \\
+CountryRegion & 238 & CountryRegion\ab Code & --- & Países (código ISO) \\
+\bottomrule
+\end{longtable}}
+
+\subsection{HumanResources: personal}
+
+Un empleado es un subtipo de \texttt{Person}: \texttt{Employee.BusinessEntityID} es a la vez PK y FK, una relación 1:1. Los cambios de departamento, turno y salario se guardan como historial.
+
+{\footnotesize
+\begin{longtable}{E}
+\encabezado
+\endhead
+Employee & 290 & BusinessEntityID & Person.Person & Cargo, fecha de contratación, vacaciones, jerarquía (\texttt{OrganizationNode}, tipo hierarchyid) \\
+Department & 16 & DepartmentID & --- & Departamentos de la empresa \\
+Shift & 3 & ShiftID & --- & Turnos de día, tarde y noche \\
+Employee\ab Department\ab History & 296 & BusinessEntityID, StartDate, DepartmentID, ShiftID & Employee, Department, Shift & Historial de traslados entre departamentos y turnos \\
+Employee\ab PayHistory & 316 & BusinessEntityID, RateChangeDate & Employee & Historial de salarios \\
+JobCandidate & 13 & JobCandidateID & Employee & Hojas de vida (XML) de candidatos \\
+\bottomrule
+\end{longtable}}
+
+\subsection{Production: productos y fabricación}
+
+Es el esquema más grande. Gira en torno a \texttt{Product} y modela el catálogo (categoría $\rightarrow$ subcategoría $\rightarrow$ producto $\rightarrow$ modelo), la lista de materiales, el inventario por ubicación y las órdenes de trabajo de la planta.
+
+{\footnotesize
+\begin{longtable}{E}
+\encabezado
+\endhead
+Product & 504 & ProductID & ProductSubcategory, ProductModel, UnitMeasure ($\times$2) & Productos vendidos o usados para fabricar; precio, costo, color, talla, peso \\
+ProductCategory & 4 & ProductCategoryID & --- & Bicicletas, componentes, ropa, accesorios \\
+Product\ab Subcategory & 37 & Product\ab SubcategoryID & ProductCategory & Subcategorías (bicicletas de montaña, cascos\ldots) \\
+ProductModel & 128 & ProductModelID & --- & Modelo comercial; descripción e instrucciones en XML \\
+Product\ab Description & 762 & Product\ab DescriptionID & --- & Descripciones en varios idiomas \\
+Culture & 8 & CultureID & --- & Idiomas (en, es, fr, ar, he, th, zh-cht\ldots) \\
+ProductModel\ab Product\ab Description\ab Culture & 762 & ProductModelID, Product\ab DescriptionID, CultureID & ProductModel, Product\ab Description, Culture & Puente modelo--descripción--idioma \\
+Illustration & 5 & IllustrationID & --- & Diagramas de ensamble (XML) \\
+ProductModel\ab Illustration & 7 & ProductModelID, IllustrationID & ProductModel, Illustration & Puente modelo--ilustración \\
+ProductPhoto & 101 & ProductPhotoID & --- & Imágenes de productos \\
+Product\ab ProductPhoto & 504 & ProductID, ProductPhotoID & Product, ProductPhoto & Puente producto--foto \\
+Document & 12 & DocumentNode & HumanResources.\ab Employee & Documentos de mantenimiento (jerarquía hierarchyid) \\
+ProductDocument & 32 & ProductID, DocumentNode & Product, Document & Puente producto--documento \\
+ProductReview & 4 & ProductReviewID & Product & Reseñas de clientes \\
+Product\ab CostHistory & 395 & ProductID, StartDate & Product & Historial de costo estándar \\
+Product\ab ListPrice\ab History & 395 & ProductID, StartDate & Product & Historial de precio de lista \\
+BillOfMaterials & 2.679 & BillOfMaterialsID & Product (ensamble y componente), UnitMeasure & Lista de materiales: relación recursiva producto--componente \\
+UnitMeasure & 38 & UnitMeasureCode & --- & Unidades de medida \\
+Location & 14 & LocationID & --- & Ubicaciones de inventario y fabricación \\
+ProductInventory & 1.069 & ProductID, LocationID & Product, Location & Existencias por producto y ubicación \\
+WorkOrder & 72.591 & WorkOrderID & Product, ScrapReason & Órdenes de fabricación \\
+WorkOrderRouting & 67.131 & WorkOrderID, ProductID, Operation\ab Sequence & WorkOrder, Location & Pasos de cada orden por estación de trabajo \\
+ScrapReason & 16 & ScrapReasonID & --- & Motivos de desperdicio en fabricación \\
+Transaction\ab History & 113.443 & TransactionID & Product & Movimientos de compra, venta y producción del año en curso \\
+Transaction\ab History\ab Archive & 89.253 & TransactionID & --- & Movimientos de años anteriores \\
+\bottomrule
+\end{longtable}}
+
+\subsection{Purchasing: compras a proveedores}
+
+Un proveedor también es una \texttt{BusinessEntity}. Las compras siguen el patrón encabezado/detalle: una orden tiene muchas líneas, y cada línea es un producto.
+
+{\footnotesize
+\begin{longtable}{E}
+\encabezado
+\endhead
+Vendor & 104 & BusinessEntityID & Person.\ab BusinessEntity & Proveedores; calificación y si son preferidos \\
+ProductVendor & 460 & ProductID, BusinessEntityID & Product, Vendor, UnitMeasure & Qué producto vende cada proveedor, precio y plazo de entrega \\
+PurchaseOrder\ab Header & 4.012 & PurchaseOrderID & Vendor, HumanResources.\ab Employee, ShipMethod & Encabezado de la orden de compra \\
+PurchaseOrder\ab Detail & 8.845 & PurchaseOrderID, PurchaseOrder\ab DetailID & PurchaseOrder\ab Header, Production.\ab Product & Líneas de la orden: cantidad pedida, recibida y rechazada \\
+ShipMethod & 5 & ShipMethodID & --- & Transportadoras (las usan compras y ventas) \\
+\bottomrule
+\end{longtable}}
+
+\subsection{Sales: ventas}
+
+Concentra el mayor volumen transaccional: 31.465 órdenes con 121.317 líneas. Un cliente puede ser una persona (venta por internet) o una tienda revendedora (\texttt{Store}). Cada orden se asocia a un territorio, un vendedor opcional, una tarjeta de crédito y un tipo de cambio.
+
+{\footnotesize
+\begin{longtable}{E}
+\encabezado
+\endhead
+Customer & 19.820 & CustomerID & Person.Person, Store, SalesTerritory & Clientes: individuales (PersonID) o tiendas (StoreID) \\
+Store & 701 & BusinessEntityID & Person.\ab BusinessEntity, SalesPerson & Tiendas revendedoras y su vendedor asignado \\
+SalesOrderHeader & 31.465 & SalesOrderID & Customer, SalesPerson, SalesTerritory, Person.Address ($\times$2), ShipMethod, CreditCard, CurrencyRate & Encabezado de la venta: fechas, estado, subtotal, impuestos, flete, total \\
+SalesOrderDetail & 121.317 & SalesOrderID, SalesOrder\ab DetailID & SalesOrderHeader, SpecialOffer\ab Product & Líneas de venta: producto, cantidad, precio y descuento \\
+SalesOrder\ab Header\ab SalesReason & 27.647 & SalesOrderID, SalesReasonID & SalesOrderHeader, SalesReason & Puente orden--motivo de compra \\
+SalesReason & 10 & SalesReasonID & --- & Motivos de compra (precio, promoción, publicidad\ldots) \\
+SalesPerson & 17 & BusinessEntityID & HumanResources.\ab Employee, SalesTerritory & Vendedores: cuota, bono, comisión, ventas del año \\
+SalesPerson\ab Quota\ab History & 163 & BusinessEntityID, QuotaDate & SalesPerson & Historial de cuotas de venta \\
+SalesTerritory & 10 & TerritoryID & Person.\ab CountryRegion & Territorios de venta y sus totales \\
+SalesTerritory\ab History & 17 & BusinessEntityID, StartDate, TerritoryID & SalesPerson, SalesTerritory & Historial de asignación vendedor--territorio \\
+SpecialOffer & 16 & SpecialOfferID & --- & Promociones y descuentos \\
+SpecialOffer\ab Product & 538 & SpecialOfferID, ProductID & SpecialOffer, Production.\ab Product & Puente oferta--producto \\
+CreditCard & 19.118 & CreditCardID & --- & Tarjetas de crédito (tipo, número, vencimiento) \\
+PersonCreditCard & 19.118 & BusinessEntityID, CreditCardID & Person.Person, CreditCard & Puente persona--tarjeta \\
+Currency & 105 & CurrencyCode & --- & Monedas ISO \\
+CurrencyRate & 13.532 & CurrencyRateID & Currency (origen y destino) & Tipos de cambio diarios \\
+CountryRegion\ab Currency & 109 & CountryRegion\ab Code, CurrencyCode & Person.\ab CountryRegion, Currency & Moneda de cada país \\
+SalesTaxRate & 29 & SalesTaxRateID & Person.\ab StateProvince & Impuestos por estado o provincia \\
+ShoppingCartItem & 3 & ShoppingCart\ab ItemID & Production.\ab Product & Carrito de compras en línea \\
+\bottomrule
+\end{longtable}}
+
+\subsection{dbo: soporte}
+
+No tiene relaciones con el resto del modelo.
+
+\begin{center}
+\footnotesize
+\begin{tabular}{@{}L{3.3cm}L{1.1cm}L{3.3cm}L{8.3cm}@{}}
+\toprule
+\textbf{Tabla} & \textbf{Filas} & \textbf{PK} & \textbf{Descripción} \\
+\midrule
+AWBuildVersion & 1 & SystemInformationID & Versión de la base de ejemplo \\
+DatabaseLog & 927 & DatabaseLogID & Cambios DDL registrados por el trigger \texttt{ddlDatabaseTriggerLog} \\
+ErrorLog & 0 & ErrorLogID & Errores capturados por el procedimiento \texttt{uspLogError} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%--------------------------------------------------------------------
+\section{Relaciones clave y reglas de negocio}
+
+Las 90 claves foráneas siguen cinco patrones de diseño que se repiten en todo el modelo.
+
+{\footnotesize
+\begin{longtable}{@{}L{2.5cm}L{4.8cm}L{3cm}L{5.5cm}@{}}
+\toprule
+\textbf{Patrón} & \textbf{Ejemplo} & \textbf{Cardinalidad} & \textbf{Regla de negocio} \\
+\midrule
+\endhead
+Supertipo / subtipo & BusinessEntity $\rightarrow$ Person, Store, Vendor; Person $\rightarrow$ Employee $\rightarrow$ SalesPerson & 1:1 (la PK del hijo también es FK) & Toda persona, tienda o proveedor es primero una entidad de negocio; todo vendedor es un empleado \\
+Encabezado / detalle & SalesOrderHeader $\rightarrow$ SalesOrderDetail; PurchaseOrderHeader $\rightarrow$ PurchaseOrderDetail & 1:N & Una orden tiene una o más líneas; los totales del encabezado se calculan a partir de las líneas \\
+Tabla puente & BusinessEntityAddress, ProductVendor, SpecialOfferProduct, PersonCreditCard & N:M & Una entidad tiene varias direcciones, un producto varios proveedores, una persona varias tarjetas \\
+Historial & EmployeePayHistory, ProductListPriceHistory, SalesTerritoryHistory & 1:N con fecha en la PK & Se conserva el valor vigente en cada periodo en lugar de sobrescribirlo \\
+Recursiva & BillOfMaterials (ProductAssemblyID y ComponentID $\rightarrow$ Product) & N:M de Product consigo mismo & Un producto se arma con otros productos, en varios niveles \\
+\bottomrule
+\end{longtable}}
+
+Otras reglas que imponen las claves:
+
+\begin{itemize}
+  \item \textbf{Cliente exclusivo}: \texttt{Sales.Customer} tiene \texttt{PersonID} y \texttt{StoreID}, ambos opcionales. Un cliente es una persona (venta en línea), una tienda, o un contacto de una tienda.
+  \item \textbf{Venta con descuento}: \texttt{SalesOrderDetail} no apunta directamente a \texttt{Product}, sino a \texttt{SpecialOfferProduct} (SpecialOfferID + ProductID). Por eso toda línea vendida debe tener una oferta válida, aunque sea la oferta 1, ``Sin descuento''.
+  \item \textbf{Dos direcciones por venta}: \texttt{SalesOrderHeader} referencia \texttt{Person.Address} dos veces, como dirección de facturación (\texttt{BillToAddressID}) y de envío (\texttt{ShipToAddressID}).
+  \item \textbf{Geografía compartida}: \texttt{StateProvince} enlaza \texttt{Person} con \texttt{Sales}, porque cada estado pertenece a un territorio de venta y a un país.
+  \item \textbf{Integridad por CHECK}: 89 restricciones CHECK validan, por ejemplo, cantidades mayores que 0, montos no negativos, fechas de envío iguales o posteriores a la de pedido, y estados de orden de venta entre 0 y 8 (de compra, entre 1 y 4).
+\end{itemize}
+
+%--------------------------------------------------------------------
+\section{Conclusiones}
+
+AdventureWorks2025 es un modelo OLTP normalizado de 71 tablas: está pensado para registrar transacciones de forma consistente, no para analizarlas.
+
+\begin{itemize}
+  \item \textbf{Product} (Production) y \textbf{SalesOrderHeader} (Sales) son los dos ejes del modelo: casi todas las áreas se conectan a uno de ellos.
+  \item \textbf{BusinessEntity} unifica personas, tiendas y proveedores, y evita duplicar direcciones y contactos.
+  \item Consultar las ventas por producto, territorio y fecha requiere unir entre 6 y 8 tablas. Esa complejidad es la que justifica la bodega de datos AdventureWorksDW, con un esquema en estrella orientado al análisis.
+\end{itemize}
+
+\end{document}

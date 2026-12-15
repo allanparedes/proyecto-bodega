@@ -1,0 +1,36 @@
+# configuracion.yml : datos de conexión del ETL (AZURE)
+# Ejecuta con:  python principal.py
+# Para probar en tu PC con SQL Server local:  python principal.py --config configuracion.local.yml
+
+# Base ORIGEN: la base operacional (OLTP) AdventureWorks2025 subida a Azure
+origen:
+  # Servidor lógico de Azure SQL
+  servidor: bodega-data.database.windows.net
+  # Puerto de SQL Server (1433 es el de Azure)
+  puerto: 1433
+  # Base de datos origen
+  base_datos: base-oltp
+  # sql = usuario y contraseña de SQL Server | windows = usuario de Windows (solo local)
+  autenticacion: sql
+  # Usuario administrador del servidor de Azure
+  usuario: dataadmin
+  # Contraseña de ese usuario (escríbela tú; si tiene # o :, ponla entre comillas)
+  contrasena: "TU_CONTRASENA"
+  # En Azure el certificado es válido: no hace falta confiar a ciegas
+  confiar_certificado: false
+
+# Base DESTINO: donde se crean los data marts (esquema "datamart" de bodega-data)
+bodega:
+  servidor: bodega-data.database.windows.net
+  puerto: 1433
+  base_datos: bodega-data
+  autenticacion: sql
+  usuario: dataadmin
+  contrasena: "TU_CONTRASENA"
+  confiar_certificado: false
+
+# Esquema de la bodega donde quedan las tablas (no toca las tablas oficiales de AdventureWorksDW)
+esquema: datamart
+
+# true = recarga todo aunque no haya datos nuevos; false = solo si hay datos nuevos
+forzar_carga: false
